@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "logbook-memory"
+version = "0.1.0"
+description = "Local memory distro for coding agents: mine transcripts, hybrid recall, written notes."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Fabio Bahia"}]
+dependencies = ["chromadb>=0.5"]
+
+[project.scripts]
+logbook = "logbook.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/fabiobahia1980/logbook"
+
+[tool.setuptools]
+packages = ["logbook"]
