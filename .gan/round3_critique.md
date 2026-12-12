@@ -1,0 +1,7 @@
+The plan’s fatal flaw is ignoring **retrieval precision**, assuming high recall (96.6%) plus an 8k context cap yields usable QA. Evidence disproves this: 96.6% R@5 correlates with only 17–26% QA. High recall without precision floods the context window with irrelevant/noisy chunks, guaranteeing truncation, hallucination, or silent drops. M9 only measures hit@5, not precision@5 or relevance. A query can match 5 irrelevant chunks by keyword and pass M9 while collapsing in C1.
+
+Worse, C1’s dedup rule is self-sabotaging: “never drop a chunk sharing session/date with a kept chunk on temporal queries” directly conflicts with the 8k token budget. On multi-session threads, this forces unbounded context growth, breaking the `insufficient_context` guard and causing hard failures or OOMs. The plan lacks verification for chunk relevance (no precision@5 target, no cosine/cross-encoder threshold, no stress test for concurrent temporal queries against the 8k cap). Without it, the shipped index will reliably return noisy spans that overwhelm downstream agents.
+
+Fix M9 to require Precision@5 ≥ 60% and add a hard relevance filter before context assembly. Until then, the system ships a recall-heavy, precision-starved engine that guarantees QA collapse.
+
+VERDICT: BLOCK
