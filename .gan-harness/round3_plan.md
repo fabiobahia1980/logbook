@@ -1,0 +1,13 @@
+**General rule.** A batch cell succeeds only when its own exit status is checked directly and it produces a positive, machine-checkable completion record; absence of an error is failure. Fail closed.
+
+**Cause classification.** #1 empty IFS/no word-split is the trigger. #2 `| tail -2` masking exit status, #3 no fail-fast/failure branch, and #4 no per-cell log are causes of false success/silence. The `ValueError`, exit 0, 15-minute silence, and wasted wait are symptoms.
+
+**Critique response.** Valid: shell IFS/word-splitting is avoidable; use Python argv lists. Valid: byte-offset JSON parsing is brittle; drop it. Valid: partial writes can block reruns; make append atomic and skip only complete matching records. Invalid: “shell cannot enforce filesystem guarantees” — we are not using shell. Invalid: positive artifact is ceremony — it is the only check that catches an exit-0 no-op. Unverified: exact `one.py` schema/atomicity.
+
+**Driver.** `drive.py` (Python 3.12), no shell. Configs are Python tuples; no `set --`, no IFS, no pipeline. Per cell: `subprocess.run([sys.executable, "one.py", name, str(chunk), str(overlap), str(header)], capture_output=True, text=True)`. Write stdout+stderr to `logs/<name>.log`. If returncode != 0: print `FAIL <name> rc=<rc> log=<path>`, exit 1, stop. `--keep-going` continues but final exit 1. No `tail`. One-off `python one.py ...` remains unchanged.
+
+**Success proof.** Modify `one.py` minimally: append the result JSON line with one `os.write` on an `O_APPEND` fd, including trailing newline, only after eval completes; any exception exits nonzero before append. Driver success = returncode 0 AND a complete JSON object with matching `name` exists in `results.jsonl`. Exact eval fields unverified; validate JSON+name only. If no matching record, fail. This catches exit-0 no-op.
+
+**Rerun after crash.** Before running, scan `results.jsonl`; if a complete matching record exists, print `SKIP` and do not rerun. If a line is invalid/truncated, print `CORRUPT results.jsonl` and exit 1; do not truncate. Otherwise run. Atomic append prevents new partial lines; old corruption requires manual repair. Results remain append-only JSONL.
+
+**Evidence.** Deliberate failing cell: a stub `one.py` (via `ONE_PY` test override) that prints a traceback and exits 1 must produce `FAIL`, nonzero driver exit, log with traceback, unchanged results, and no next cell without `--keep-going`. A stub that exits 0 but writes no record must be rejected as `FAIL no result`. A good cell must append one complete matching record and exit

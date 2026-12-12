@@ -10,6 +10,7 @@ Metric: hybrid hit@5 (vector + FTS5 + RRF), `logbook eval`. 2026-12-12.
 | 1200 / 200, with header (old default) | 36/44 | 39/50 | 75/94 | 79.8% | 8,410 | 203 s |
 | 1200 / 200, no header | 34/44 | 41/50 | 75/94 | 79.8% | 8,421 | 155 s |
 | **500 / 100, with header** | **39/44** | 39/50 | **78/94** | **83.0%** | 17,908 | 503 s |
+| 800 / 120, with header | 39/44 | 38/50 | 77/94 | 81.9% | 11,245 | 351 s |
 | 500 / 100, no header | 34/44 | 39/50 | 73/94 | 77.7% | 17,997 | 442 s |
 
 ## Query widening (no rebuild)
@@ -24,8 +25,9 @@ Metric: hybrid hit@5 (vector + FTS5 + RRF), `logbook eval`. 2026-12-12.
 1. **The date/role header is load-bearing for session recall** — dropping it costs 5 cases at
    500-char chunks (39 → 34). It gives the embedding the one thing a bare fragment lacks: who
    said it and when. Keep it.
-2. **Smaller chunks help session recall, not needles.** 500/100 buys +3 cases on session
-   matching (39/44 vs 36/44) and nothing on needles, at **3.3× build time** and **2.1× chunks**.
+2. **Smaller chunks help session recall, not needles, and the curve is flat.** Session recall
+   goes 36 → 39 → 39 at 1200/800/500 while needles stay 39–41: a plateau, not a trend. The
+   500-char setting costs **3.3× build time** and **2.1× chunks** for +3 cases.
 3. **Widening the keyword query is the cheapest win measured so far:** +2 cases for zero rebuild
    and ~27 ms. Literal sentences were being truncated to 12 terms before FTS5 saw the
    distinctive one.
@@ -45,3 +47,37 @@ Metric: hybrid hit@5 (vector + FTS5 + RRF), `logbook eval`. 2026-12-12.
 Swap the embedder (e.g. a 768-d multilingual model) and re-run this page. That is a full
 rebuild and a different vector space — measure before adopting, and expect the case set to be
 the only thing that makes the comparison honest.
+
+## Harness hardening (after a silent no-op)
+
+The first version of this experiment was driven by a shell `for` loop that lost an entire run:
+all four cells died at argument parsing and the driver still reported success, so fifteen
+minutes were spent waiting on a finished process.
+
+Verified causes, in order of importance:
+
+1. **`IFS` was empty in the launcher environment**, so `set -- $cfg` did not word-split: `$1`
+   held the whole string and `$2` was empty → `int('')`. In an interactive shell the same line
+   works (`argc=4`), which is why the bug is invisible where you write it.
+2. `... | tail -2` makes the pipeline exit status that of `tail`, so a failed cell looked green.
+3. No `set -e` and no failure branch in the loop body.
+4. No per-cell log, so the traceback only surfaced once, at process exit.
+
+Symptoms, not causes: the `ValueError`, the exit-0, the silence.
+
+`bench/ablation.py` replaces the loop. It is Python, so no word-splitting exists; each cell runs
+as its own subprocess with stdout+stderr captured to `logs/<cell>.log`, and **success requires a
+complete JSON record for that cell in `results.jsonl`, not merely exit 0**. `--resume` skips only
+cells with a complete matching record and warns on corrupt lines instead of silently dropping
+them.
+
+The acceptance evidence is that broken cells are refused — `python bench/ablation.py --self-test`:
+
+| broken cell | expected | result |
+|---|---|---|
+| no arguments | nonzero exit | rejected (exit 1) |
+| empty chunk size | nonzero exit | rejected (exit 1) |
+| **exits 0, writes no record** | must FAIL | rejected |
+
+The third row is the one that matters: it is what the original incident looked like from the
+driver's side, and exit-status checking alone cannot catch it.
