@@ -124,7 +124,8 @@ def cmd_install_hermes(args) -> int:
 def cmd_eval(args) -> int:
     from . import eval as ev
 
-    return ev.main(["--k", str(args.k)] + (["--refresh"] if args.refresh else []))
+    argv = ["--k", str(args.k), "--n", str(args.n)]
+    return ev.main(argv + (["--refresh"] if args.refresh else []))
 
 
 def cmd_serve(args) -> int:
@@ -226,6 +227,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("eval", help="frozen acceptance harness (session recall + needle)")
     p.add_argument("-k", "--k", type=int, default=5)
+    p.add_argument("--n", type=int, default=20, help="cases per test (20 -> 40 total)")
     p.add_argument("--refresh", action="store_true", help="rebuild the frozen case set (deliberate)")
     p.set_defaults(fn=cmd_eval)
 

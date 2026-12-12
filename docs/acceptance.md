@@ -47,19 +47,25 @@ MemPalace conflated the two and shipped the first as proof of the second.
 | M6 incremental | ✅ | 34 msgs → 67 chunks in **6.0 s**, watermark advanced |
 | M7 fail open | ⚠️ partial | CLI has no sidecar dependency; the agent-tool fallback lives in `local-recall`, not here |
 | M8 provenance | ⚠️ partial | date + session on every hit; `source_path` not carried |
-| M9a hit@5 ≥90% | ⚠️ | **93%** hybrid — but on 40 cases, not 100 |
+| M9a hit@5 ≥90% | ❌ | **82%** hybrid on 94 cases (77/94): 84% session, 80% needle. The earlier 93% was a 40-case artifact |
 | M9b P@5 | ❌ | never measured |
 | M10 context assembly | ❌ | not implemented (consumer-layer concern) |
 | C1 end-to-end QA | ❌ | never measured; this is the number that decides whether it actually helps |
+| M9b P@5 | ⛔ blocked | no human-labelled relevance set exists; hit@1 (54% needle) is the available proxy |
 
-**Reading:** 6 of 8 store gates are met. The two that matter for usefulness — precision and
+**Reading (updated 2026-12-12):** the tightened 94-case set drops hit@5 to **82%**, so M9a
+now fails its own 90% bar — the 93% figure did not survive a wider sample. That is the honest
+number and it moves retrieval quality, not the consumer contract, to the top of the queue.
+6 of 8 store gates are met. The two that matter for usefulness — precision and
 end-to-end answer quality — are unmeasured, which is exactly the trap that discredited the
 upstream project. Do not repeat it: publish the split, and label retrieval numbers as retrieval.
 
-## Next three actions, in order
+## Next actions, in order
 
-1. **Grow the frozen set 40 → 100** and re-measure hit@5 *and* P@5 (half a day; the harness exists).
-2. **Write the C1 prompt contract** into `AGENTS.md` (abstain rule, citation, no silent truncation)
-   and run 30 locked QA cases — 30 is enough to see whether it is 17% or 60%.
-3. **Pick one owner** for memory: `logbook` (product) with `local-recall` as its Hermes adapter,
-   or the reverse. Two systems with the same engine is the only certain failure.
+1. **Raise hit@5 from 82% to the 90% bar.** Options, cheapest first: (a) overlap-aware chunking
+   (500-char windows instead of 1,200), (b) embed the chunk body without the date/role header,
+   (c) add a second retrieval signal only if (a)+(b) fail. Each is measurable against the
+   94-case set in ~4 minutes.
+2. **Write the C1 answer contract** (cite retrieved ids or abstain, no silent truncation) and
+   run a 30-case locked QA set — enough to distinguish 17% from 60%.
+3. ~~Pick one owner for memory~~ — **done**: `logbook` is the product, `local-recall` is retired.

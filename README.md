@@ -27,14 +27,18 @@ Because the popular ones optimize the wrong layer. A memory store has exactly th
 `logbook` does those three and nothing else. It has no hierarchy of wings and rooms, no
 compression dialect, no benchmark narrative. Measured on a real 8k-chunk agent corpus:
 
-| Retrieval | hit@5 (40 frozen cases) |
+| Retrieval | hit@5 |
 |---|---|
-| vectors only (all-MiniLM-L6-v2) | 72% |
-| keyword only (SQLite FTS5 BM25) | 88% |
-| **hybrid, RRF-fused (default)** | **93%** |
+| vectors only, exact cosine (40-case set) | 60% (24/40) |
+| keyword only, SQLite FTS5 (40-case set) | 88% |
+| **hybrid, RRF-fused (94-case set)** | **82%** (77/94) |
+
+A 40-case set said 93%; the wider 94-case set says **82%** (84% session, 80% needle). The
+smaller number is the real one — the earlier figure was a sample artifact, and raising it to
+90% is the open engineering task tracked in `docs/acceptance.md`.
 
 The honest reading: keyword search gets you most of the way for free, vectors catch the
-paraphrase keyword misses, and fusion is what clears 90%. A system claiming a much higher raw
+paraphrase keyword misses, and fusion beats either alone. A system claiming a much higher raw
 number on a different corpus is telling you about its embedding model, not about your data.
 
 ## Quick start

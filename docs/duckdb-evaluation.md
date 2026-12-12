@@ -19,6 +19,20 @@ on this machine, 2026-12-12.
 | Runtime deps added | — | `duckdb` wheel + extension downloads (`fts`, `vss`) |
 | Maturity | ChromaDB stable, FTS5 in stdlib SQLite | `vss` documented as **experimental** |
 
+## G1 resolved — the 5-case gap was my harness, not DuckDB
+
+Re-ran the identical scoring rules over the **same Chroma-stored vectors** with plain numpy
+exact cosine: **24/40**, byte-for-byte the same answer as DuckDB. So DuckDB's vector quality
+is at parity with ours, and the earlier 29/40 came from a different call path (different k,
+dedupe and self-exclusion), not from better retrieval.
+
+What survives as a real difference: **latency** (1.8 ms vs 57 ms) and **store size** (55 MB
+vs 95 MB), both in DuckDB's favour.
+
+What still blocks adoption: the FTS half is not usable (0/20 on the literal-needle test, the
+reason the hybrid exists), so a merge means Chroma *plus* DuckDB *plus* SQLite FTS5 — three
+engines where we have two, for a latency gain nothing is waiting on.
+
 ## Reading it honestly
 
 1. **Latency is a real DuckDB win, but not our constraint.** 1.8 ms vs 57 ms is a 30×

@@ -58,7 +58,7 @@ def norm(text: str) -> str:
     return " ".join(text.split())
 
 
-def build_cases(con: sqlite3.Connection, col, seed: int) -> dict:
+def build_cases(con: sqlite3.Connection, col, seed: int, n: int = N) -> dict:
     rnd = random.Random(seed)
 
     rows = list(
@@ -76,7 +76,7 @@ def build_cases(con: sqlite3.Connection, col, seed: int) -> dict:
     session_cases: list[dict] = []
     seen: set[str] = set()
     for row in rows:
-        if len(session_cases) >= N:
+        if len(session_cases) >= n:
             break
         text = row["content"].lstrip()
         if text.upper().startswith(tuple(b.upper() for b in BOILERPLATE)):
@@ -96,7 +96,7 @@ def build_cases(con: sqlite3.Connection, col, seed: int) -> dict:
     rnd.shuffle(pool)
     needle_cases: list[dict] = []
     for idx in pool:
-        if len(needle_cases) >= N:
+        if len(needle_cases) >= n:
             break
         doc = allm["documents"][idx]
         lines = [ln.strip() for ln in doc.split("\n")[1:] if len(ln.strip()) >= 60]
@@ -125,6 +125,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--k", type=int, default=5)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--n", type=int, default=N, help="cases per test (20 -> 40 cases total)")
     ap.add_argument("--refresh", action="store_true", help="rebuild the frozen case set")
     ap.add_argument("--report", default=None)
     args = ap.parse_args(argv)
@@ -138,7 +139,7 @@ def main(argv=None) -> int:
     if CASES.exists() and not args.refresh:
         cases = json.loads(CASES.read_text())
     else:
-        cases = build_cases(con, col, args.seed)
+        cases = build_cases(con, col, args.seed, args.n)
         CASES.write_text(json.dumps(cases, indent=1, ensure_ascii=False))
 
     report: dict = {"k": args.k, "chunks": col.count(), "cases_from": str(CASES), "tests": {}}
@@ -194,13 +195,17 @@ def main(argv=None) -> int:
         "cases": b_cases,
     }
 
-    passed = sum(a_hits) >= 15 and sum(b_hits) >= 15
+    bar_a = max(1, int(0.75 * len(a_hits)))
+    bar_b = max(1, int(0.75 * len(b_hits)))
+    passed = sum(a_hits) >= bar_a and sum(b_hits) >= bar_b
     report["verdict"] = "PASS" if passed else "FAIL"
     Path(args.report or (config.mem_home() / "eval_report.json")).write_text(json.dumps(report, indent=1, ensure_ascii=False))
 
     for name, t in report["tests"].items():
         print(f"{name:16} hit@5 {t['score']:>5}   hit@1 {t['hit_at_1']:>5}   median {t['median_ms']} ms")
-    print(f"chunks {report['chunks']}  →  {report['verdict']}  (cases: {CASES.name})")
+    report["bars"] = {"session": bar_a, "needle": bar_b}
+    print(f"chunks {report['chunks']}  →  {report['verdict']}  "
+          f"(bars: {bar_a}/{len(a_hits)} session, {bar_b}/{len(b_hits)} needle · {CASES.name})")
     return 0 if passed else 1
 
 
