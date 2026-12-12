@@ -1,46 +1,30 @@
-## Acceptance gates (all must pass; any fail = reject)
+**DECISION: REJECT adoption now.** No material gain at 8,281 chunks; migration risk exceeds benefit.
 
-**G1 Retrieval floor.** Hybrid hit@5 ≥ 90% on **≥100 frozen cases**, 95% CI lower bound ≥ keyword baseline (88%). Current 40 cases / 93% is underpowered — 93 vs 88 is ~2 cases; expand before claiming.
+**Evidence**
+- Current p50 is 67 ms session / 70 ms needle; hybrid hit@5 is 93% (vector 72%, keyword 88%). At this scale Chroma is not the bottleneck.
+- DuckDB VSS HNSW is officially **experimental**; community alternatives add extension/version risk. Published small-scale single-query latency is mixed and generally not better than Chroma.
+- DuckDB FTS would not cleanly replace current keyword search: SQLite FTS5 indexes **messages**, while DuckDB FTS would index **chunks**. That changes semantics and risks the 88% keyword / 93% hybrid result.
+- Replacing Chroma with DuckDB would swap one dependency for DuckDB + VSS/community extension, keep the sidecar, keep launchd/cron, and require a full re-embed/reindex/eval cycle. Dependency surface is not materially reduced.
+- Unifying vector + keyword in DuckDB would add experimental/community extensions and a new failure mode for a 95 MB, 8k-chunk corpus. Not justified by 67–70 ms.
 
-**G2 End-to-end utility.** QA accuracy ≥ 60% on a MABench subset. Evidence: 96.6% R@5 → 17–43% QA proves recall is not the gate. Without G2 this is a search index, not memory.
+**What DuckDB replaces:** nothing in production. It does **not** replace SQLite FTS5 over messages, the eval harness, sidecar isolation, launchd, or nightly cron.
 
-**G3 Verbatim integrity.** Stored chunk == source span byte-for-byte; no summarizer/LLM call in the write path (`grep -rn 'openai\|anthropic\|llm' ingest/` → empty).
+**Revisit triggers**
+- Corpus >100k chunks, or need SQL joins/analytics over chunks.
+- DuckDB VSS HNSW exits experimental and shows p50 ≤50 ms on this corpus.
+- A single-file DuckDB design demonstrably removes Chroma **and** SQLite FTS without changing keyword semantics.
 
-**G4 Two tiers, enumerable.** `$MEM_HOME/state/tiers.json` == `["mined","written"]`; no palace depth. Evidence: hierarchy −7.2pp.
+**If revisited, migration path**
+1. Branch; export chunk IDs, text, metadata, 384-d embeddings from Chroma.
+2. Build DuckDB file: chunks table + HNSW (VSS/vindex) + persistent BM25 (tantivy) over chunk text.
+3. Run sidecar against DuckDB; keep Chroma + SQLite FTS as fail-open fallback.
+4. Dual-run frozen eval; cut over only if gates pass; rollback by restoring Chroma file.
 
-**G5 Read-only transcripts.** `sha256sum -r transcripts/` identical pre/post full ingest.
+**Acceptance gates for any future adoption**
+- p50 ≤60 ms session and needle (vs 67/70 ms).
+- Hybrid hit@5 ≥93%; no frozen case regression >1; eval PASS ≥19/20 session and ≥16/20 needle.
+- Disk ≤95 MB; full rebuild ≤152 s; incremental ≤0.8 s.
+- Dependency count ≤ current (chromadb + stdlib sqlite3); no server; fail-open preserved; MIT only.
+- Sidecar isolation, read-only transcripts, launchd KeepAlive, nightly cron unchanged.
 
-**G6 Distro shape.** Fresh clone → `./install` → AGENTS.md + skills/ + bin/ present; state only under `$MEM_HOME`; no writes outside (`strace -f -e trace=openat` filtered).
-
-**G7 Incremental.** Append 34 msgs → ≤67 new chunks, ≤6s, **zero** re-embed of old chunk ids (diff id sets).
-
-**G8 Fail open.** Kill sidecar → agent answers "memory unavailable", exit 0; corrupt index → same.
-
-**G9 Hit provenance.** Every `/search` hit has `{date, session_id, source_path}`; null count == 0.
-
-**G10 No env mutation.** `pip freeze` and `$VIRTUAL_ENV` identical pre/post; no pip install into managed venv.
-
-## Verification order
-
-- **P0 (blockers, ~1 day):** G3, G5, G10, G6 — cheap, decidable, catch disqualifiers first.
-- **P1:** G4, G7, G9, G8 — scripted behavioral.
-- **P2:** G1, G2 — expensive; **G2 gates ship**.
-
-## Cuts
-
-- **AAAK compression** (−12.4pp) — remove.
-- **Palace hierarchy beyond 2 tiers** — remove (R4 already covers).
-- **"No LLM in loop" as absolute** — keep as default; allow opt-in reranker behind `--rerank`, must beat G1 baseline or be dropped.
-- **Retrieval recall as sole acceptance metric** — replaced by G2.
-- **Duplicate effort:** Hermes local-recall (8,475 chunks) vs logbook overlap — pick one owner; require dedup test or retire one. Do not ship both.
-
-## Commands
-
-```bash
-sha256sum -r transcripts/ > /tmp/pre; ./ingest; sha256sum -r transcripts/ | diff /tmp/pre -
-pip freeze > /tmp/a; ./install; pip freeze | diff /tmp/a -
-jq -c '.tiers' $MEM_HOME/state/tiers.json          # expect ["mined","written"]
-curl -s localhost:$PORT/search?q=X | jq '[.[]|select(.date==null or .session_id==null)]|length'  # expect 0
-```
-
-**Ship condition:** P0+P1 green, G1 green, G2 ≥ 60%. Anything else is a demo.
+**Plain answer:** at 8k chunks, DuckDB is not worth it. Keep Chroma + SQLite FTS5.

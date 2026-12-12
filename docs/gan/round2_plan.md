@@ -1,52 +1,23 @@
-## Acceptance gates (all must pass; any fail = reject)
+**DECISION: PARTIALLY ADOPT — time-boxed DuckDB spike only; no production cutover now.**
 
-**G1 Retrieval floor.** Hybrid hit@5 ≥ 90% on **≥100 frozen cases**, 95% CI lower bound ≥ keyword baseline (88%). Current 40 cases / 93% is underpowered — 93 vs 88 is ~2 cases; expand before claiming.
+**Critique disposition**
+Valid: we did not measure the sidecar/GRPC tax; dependency count should be transitive, not direct; message-vs-chunk FTS is a real semantic risk; two engines + sidecar is real complexity. Invalid: “DuckDB will likely be ≤50 ms” and “vindex is production-ready” are unmeasured assertions; DuckDB is not a 2 MB lib and extensions add surface.
 
-**G2 End-to-end utility.** QA accuracy ≥ 60% on a **locked, version-controlled 30-case stress set** (committed to repo, hash-pinned): ≥10 multi-hop, ≥5 negative/abstain, ≥5 single-fact, ≥10 temporal. No cherry-picking; set frozen before first run. Evidence: 96.6% R@5 → 17–43% QA proves recall is not the gate.
+**What DuckDB replaces**
+- In the spike: **Chroma vector store only** for chunk ANN. It does **not** replace SQLite FTS5 over messages, fusion, eval harness, sidecar isolation, launchd/cron, or read-only transcripts.
+- Production adoption is allowed **only if** one DuckDB file replaces **both** Chroma and SQLite FTS5 while preserving message-level BM25 semantics. If it cannot, reject production migration.
 
-**G3 Verbatim integrity.** Stored chunk == source span byte-for-byte; no summarizer/LLM call in write path (`grep -rn 'openai\|anthropic\|llm' ingest/` → empty).
+**Migration path**
+1. Branch; export chunk IDs/text/metadata/384-d embeddings and message FTS rows.
+2. Build DuckDB file: `chunks`, `messages`, pinned FTS/BM25, pinned HNSW/VSS or vindex. Record wheel + extension sizes and transitive deps.
+3. Sidecar flag `LOGBOOK_STORE=duckdb`; fail open to Chroma+SQLite on any error.
+4. Dual-run frozen eval; cut over only if gates pass; rollback by restoring Chroma dir + SQLite.
 
-**G4 Two tiers, enumerable.** `$MEM_HOME/state/tiers.json` == `["mined","written"]`; no palace depth. Evidence: hierarchy −7.2pp.
+**Acceptance gates**
+- p50 ≤60 ms session and needle (vs 67/70 ms), measured 100+ queries warm/cold.
+- Hybrid hit@5 ≥93%; no frozen case regression >1; `logbook eval` ≥19/20 session, ≥16/20 needle.
+- Disk ≤95 MB; full rebuild ≤152 s; incremental ≤0.8 s.
+- Production engines: 2 → 1; direct runtime deps ≤1 (`duckdb`); transitive deps ≤ measured Chroma count; no server; MIT-compatible only; fail-open preserved.
+- FTS gate: message-level BM25 results match SQLite FTS5 on frozen literal cases; chunk-only FTS fails.
 
-**G5 Read-only transcripts.** `sha256sum -r transcripts/` identical pre/post full ingest.
-
-**G6 Distro shape.** Fresh clone → `./install` → AGENTS.md + skills/ + bin/ present; state only under `$MEM_HOME`; no writes outside (`strace -f -e trace=openat` filtered).
-
-**G7 Incremental.** Append 34 msgs → ≤67 new chunks, ≤6s, **zero** re-embed of old chunk ids (diff id sets).
-
-**G8 Fail open.** Kill sidecar → agent answers "memory unavailable", exit 0; corrupt index → same.
-
-**G9 Hit provenance.** Every `/search` hit has `{date, session_id, source_path}`; null count == 0.
-
-**G10 No env mutation.** `pip freeze` and `$VIRTUAL_ENV` identical pre/post; no pip install into managed venv.
-
-**G11 Context assembly (new — gates G2).** Prompt builder must: (a) enforce `--max-context-tokens` (default 6k) with deterministic truncation; (b) dedup overlapping hits (Jaccard > 0.8 → keep highest-scoring); (c) emit a per-query log `{query, n_hits, tokens_in, tokens_dropped, overlap_ratio, source_dist}`. Verify: 30-case run produces zero silent truncations and overlap_ratio < 0.3 median. If G2 < 50% while G1 green, architecture lacks grounded reasoning — block, do not tune index.
-
-**G12 Hybrid weighting.** Weights in config, not code. Ablation on frozen 100: vector-only, keyword-only, hybrid; hybrid must beat max(single) by ≥3pp. Log effective weights per query.
-
-## Verification order
-
-- **P0 (blockers, ~1 day):** G3, G5, G10, G6 — cheap, decidable, catch disqualifiers first.
-- **P1:** G4, G7, G9, G8, G12 — scripted behavioral.
-- **P2:** G11 instrumentation → G1 → G2. **G2 gates ship.**
-
-## Cuts
-
-- **AAAK compression** (−12.4pp) — remove.
-- **Palace hierarchy beyond 2 tiers** — remove (R4 covers).
-- **"No LLM in loop" as absolute** — keep as default; opt-in reranker behind `--rerank`, must beat G1 baseline or drop.
-- **Retrieval recall as sole acceptance metric** — replaced by G2.
-- **Duplicate effort:** Hermes local-recall (8,475 chunks) vs logbook — pick one owner; dedup test or retire one.
-
-## Commands
-
-```bash
-sha256sum -r transcripts/ > /tmp/pre; ./ingest; sha256sum -r transcripts/ | diff /tmp/pre -
-pip freeze > /tmp/a; ./install; pip freeze | diff /tmp/a -
-jq -c '.tiers' $MEM_HOME/state/tiers.json          # expect ["mined","written"]
-curl -s localhost:$PORT/search?q=X | jq '[.[]|select(.date==null or .session_id==null)]|length'  # expect 0
-./eval --set stress30 --log ctx.jsonl --max-context-tokens 6000   # G11+G2
-jq -s 'map(.tokens_dropped)|add' ctx.jsonl          # expect 0
-```
-
-**Ship condition:** P0+P1 green, G11 green, G1 green, G2 ≥ 60% on locked set. Anything else is a demo.
+**Plain answer:** At 8,281 chunks, no material production gain is proven. Keep Chroma + SQLite FTS5; run the spike only to price the sidecar tax and test the one-file replacement.
