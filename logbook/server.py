@@ -12,6 +12,7 @@ import json
 import sys
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import config, hybrid
@@ -124,7 +125,22 @@ def main(argv: list[str] | None = None) -> int:
     if hybrid.collection().count() == 0:
         print("collection is empty — run `logbook index` first", file=sys.stderr)
         return 2
-    srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    # Another logbook sidecar may already own the port (launcher + lazy adapter spawn).
+    # That is success, not a failure: exit 0 so a KeepAlive job does not crash-loop.
+    try:
+        with urllib.request.urlopen(f"http://{args.host}:{args.port}/health", timeout=1.5) as r:
+            if json.loads(r.read()).get("ok") is True:
+                print(f"logbook sidecar already running on {args.host}:{args.port}")
+                return 0
+    except Exception:
+        pass
+    try:
+        srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    except OSError as exc:
+        if exc.errno in (48, 98, 10048):  # address in use, non-logbook occupant
+            print(f"port {args.port} is taken by something that is not logbook", file=sys.stderr)
+            return 3
+        raise
     print(f"logbook sidecar on http://{args.host}:{args.port} (chunks={hybrid.collection().count()}, fts={hybrid.fts_available()})", flush=True)
     try:
         srv.serve_forever()

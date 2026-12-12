@@ -19,9 +19,11 @@
   </dict>
   <key>WorkingDirectory</key><string>/Users/oibaf/Projects/logbook</string>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <!-- respawn only on real failure: a clean "already running" exit must not loop -->
+  <key>KeepAlive</key>
+  <dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
   <key>StandardOutPath</key><string>/Users/oibaf/.logbook/sidecar.log</string>
   <key>StandardErrorPath</key><string>/Users/oibaf/.logbook/sidecar.log</string>
-  <key>ThrottleInterval</key><integer>10</integer>
 </dict>
 </plist>
