@@ -81,3 +81,22 @@ The acceptance evidence is that broken cells are refused — `python bench/ablat
 
 The third row is the one that matters: it is what the original incident looked like from the
 driver's side, and exit-status checking alone cannot catch it.
+
+## Embedder spike — the lever that actually moves (measured 2026-12-12)
+
+Same 8,281 chunks, same 40 frozen queries, same exact-cosine scoring. Only the model changed.
+
+| Embedder | dim | vector hit@5 | vector hit@1 |
+|---|---|---|---|
+| all-MiniLM-L6-v2 (current) | 384 | 24/40 · **60.0%** | 5/40 |
+| multilingual-e5-small, quantized ONNX | 384 | **29/40 · 72.5%** | 8/40 |
+
+**+12.5 points hit@5 from a model swap, against +3 points from every chunking variant combined.**
+Same dimensionality, so no store-format change; the model file is 118 MB and needs
+`onnxruntime` + `tokenizers`, which Chroma already installs. Costs: full rebuild grows from
+~150 s to ~25 min of CPU, and query embedding gets slower by tens of milliseconds — invisible
+next to a model turn.
+
+Not yet validated: the fused (vector + FTS5) number with e5 vectors. Vector-only +12.5 points
+usually carries a good part of that into the fusion, which is where the 84% lives, but it is
+**not measured** and must not be quoted as if it were.
