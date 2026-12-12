@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 from . import __version__, config, notes
 
@@ -93,6 +94,37 @@ def cmd_remember(args) -> int:
     path = notes.write(text, tag=args.tag)
     print(f"remembered → {path} (index on the next `logbook index`)")
     return 0
+
+
+def cmd_install_hermes(args) -> int:
+    """Symlink the adapter into ~/.hermes/plugins/logbook."""
+    repo = Path(__file__).resolve().parent.parent
+    src = repo / "integration" / "hermes" / "logbook"
+    dst = Path(os.environ.get("HERMES_HOME", "~/.hermes")).expanduser() / "plugins" / "logbook"
+    if not src.exists():
+        print(f"adapter missing: {src}", file=sys.stderr)
+        return 2
+    (dst.parent).mkdir(parents=True, exist_ok=True)
+    if dst.is_symlink() or dst.exists():
+        if dst.resolve() == src.resolve():
+            print(f"already installed: {dst} -> {src}")
+        else:
+            print(f"refusing: {dst} already exists (not ours)", file=sys.stderr)
+            return 1
+    else:
+        dst.symlink_to(src)
+        print(f"linked {dst} -> {src}")
+    print("next:")
+    print("  hermes plugins enable logbook")
+    print("  hermes memory setup logbook")
+    print("  logbook serve   # or install the launchd unit from integration/launchd/")
+    return 0
+
+
+def cmd_eval(args) -> int:
+    from . import eval as ev
+
+    return ev.main(["--k", str(args.k)] + (["--refresh"] if args.refresh else []))
 
 
 def cmd_serve(args) -> int:
@@ -188,6 +220,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("text", nargs="+")
     p.add_argument("--tag", default="general")
     p.set_defaults(fn=cmd_remember)
+
+    p = sub.add_parser("install-hermes", help="link this checkout into ~/.hermes/plugins/logbook")
+    p.set_defaults(fn=cmd_install_hermes)
+
+    p = sub.add_parser("eval", help="frozen acceptance harness (session recall + needle)")
+    p.add_argument("-k", "--k", type=int, default=5)
+    p.add_argument("--refresh", action="store_true", help="rebuild the frozen case set (deliberate)")
+    p.set_defaults(fn=cmd_eval)
 
     p = sub.add_parser("serve", help="localhost sidecar for tool-calling agents")
     p.add_argument("--host", default="127.0.0.1")

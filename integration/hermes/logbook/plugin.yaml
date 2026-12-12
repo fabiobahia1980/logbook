@@ -1,0 +1,5 @@
+name: logbook
+version: 0.1.0
+description: "Local memory over this agent's own history (verbatim transcripts + written notes, hybrid retrieval, localhost sidecar)."
+hooks:
+  - on_session_end

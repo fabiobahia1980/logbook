@@ -1,0 +1,3 @@
+The plan silently severs the adapter’s HTTP contract with the sidecar. The original plugin routed requests via explicit endpoints/payloads; `logbook serve` diverged and likely altered request shapes, timeouts, or error codes. Renaming the adapter without diffing the exact wire format guarantees silent tool-call failures or corrupted recall responses.
+
+Worse, extracting `prefetch.py` decouples cache population from Hermes’s turn lifecycle. Hooks like `queue_prefetch`, `sync_turn`, and `on_session_end` managed per-conversation state. A

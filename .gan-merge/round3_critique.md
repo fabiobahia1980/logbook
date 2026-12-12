@@ -1,0 +1,1 @@
+The largest gap is a **verification that cannot fail**. Step 6.1 gates the 8,475-chunk store rebuild on `logbook eval` scoring ≥37/40 against 40 frozen cases. This validates query quality on a tiny sample, not store fidelity. A rebuild could silently drop chunks, corrupt metadata, or shift embedding distributions while still

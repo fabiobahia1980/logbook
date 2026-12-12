@@ -55,6 +55,7 @@ Or drive it directly:
 
 ```bash
 logbook init                     # $MEM_HOME, source db, config
+logbook eval                     # frozen acceptance harness (session recall + needle)
 logbook index                    # mine new turns + changed notes
 logbook recall "flaky login test" -k 6
 logbook remember "Port 7799 is the sidecar; 7788 was the adb bridge." --tag correction
@@ -80,15 +81,28 @@ Full text in [`AGENTS.md`](AGENTS.md).
 AGENTS.md                  # the contract — read this first
 .agents/skills/            # agent-loaded: recall, remember, sweep
 bin/                       # bootstrap, reindex (cron-ready)
-logbook/                   # the engine
+logbook/                   # the engine — the only implementation
   config.py                # $MEM_HOME / $MEM_SOURCE_DB
   index.py                 # transcript mining (incremental, read-only on the source)
   hybrid.py                # vectors + FTS5 BM25, RRF fusion
   notes.py                 # the write half
-  server.py                # optional localhost sidecar
-  cli.py                   # `logbook …`
-docs/                      # architecture, configuration
+  server.py                # localhost sidecar
+  eval.py + eval_cases.json# frozen acceptance harness (40 cases)
+  cli.py                   # init/index/recall/remember/eval/serve/status/doctor/install-hermes
+integration/hermes/        # the Hermes adapter (the only harness-specific file)
+integration/launchd/       # KeepAlive unit for the sidecar
+docs/                      # architecture, configuration, acceptance
 ```
+
+## Hermes integration
+
+```bash
+logbook install-hermes     # symlink the adapter into ~/.hermes/plugins/logbook
+hermes plugins enable logbook && hermes memory setup logbook
+```
+
+The adapter never imports chromadb — it talks to `logbook serve` on 127.0.0.1:7799, so
+Hermes's managed venv stays untouched and a dead sidecar costs recall, never a turn.
 
 ## State
 

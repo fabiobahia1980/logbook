@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.oibaf.logbook</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/oibaf/Projects/logbook/.venv/bin/python</string>
+    <string>-m</string>
+    <string>logbook.cli</string>
+    <string>serve</string>
+    <string>--port</string>
+    <string>7799</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>MEM_HOME</key><string>/Users/oibaf/.logbook</string>
+    <key>HOME</key><string>/Users/oibaf</string>
+  </dict>
+  <key>WorkingDirectory</key><string>/Users/oibaf/Projects/logbook</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/Users/oibaf/.logbook/sidecar.log</string>
+  <key>StandardErrorPath</key><string>/Users/oibaf/.logbook/sidecar.log</string>
+  <key>ThrottleInterval</key><integer>10</integer>
+</dict>
+</plist>
