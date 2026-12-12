@@ -19,6 +19,7 @@ CHUNK_CHARS = 1200
 CHUNK_OVERLAP = 200
 MIN_CONTENT = 25
 MAX_CONTENT = 6000  # cap per message so one tool dump cannot dominate retrieval
+INCLUDE_HEADER = True  # [date] role · session: title — off = embed the bare body
 
 SKIP_PREFIXES = ("[PRIOR CONTEXT", "CONTEXT:", "[IMPORTANT", "[Note:")
 
@@ -164,10 +165,10 @@ def run(rebuild: bool = False, limit: int | None = None, batch: int = 256, roles
         tool_name = (row["tool_name"] or "").strip()
         when = time.strftime("%Y-%m-%d", time.localtime(row["timestamp"])) if row["timestamp"] else ""
         label = f"tool:{tool_name}" if row["role"] == "tool" and tool_name else row["role"]
-        header = f"[{when}] {label}" + (f" · session: {title}" if title else "")
+        header = (f"[{when}] {label}" + (f" · session: {title}" if title else "")) if INCLUDE_HEADER else ""
         for i, piece in enumerate(chunk(row["content"][:MAX_CONTENT])):
             pending_ids.append(f"{row['id']}:{i}")
-            pending_docs.append(f"{header}\n{piece}")
+            pending_docs.append(f"{header}\n{piece}" if header else piece)
             pending_meta.append(
                 {
                     "msg_id": int(row["id"]),

@@ -67,9 +67,11 @@ def fts_available() -> bool:
     return bool(_fts_checked)
 
 
-def terms(query: str, limit: int = 12) -> list[str]:
+def terms(query: str, limit: int = 24) -> list[str]:
+    """More terms than before: needle queries are literal sentences, and the old cap of 12
+    truncated them before FTS5 saw the distinctive ones."""
     seen, out = set(), []
-    for t in re.findall(r"[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9_.\-]{2,}", query):
+    for t in re.findall(r"[A-Za-zÀ-ÿ0-9][A-Za-zÀ-ÿ0-9_.\-]{1,}", query):
         t = t.lower()
         if t in STOP or t in seen:
             continue

@@ -31,11 +31,12 @@ compression dialect, no benchmark narrative. Measured on a real 8k-chunk agent c
 |---|---|
 | vectors only, exact cosine (40-case set) | 60% (24/40) |
 | keyword only, SQLite FTS5 (40-case set) | 88% |
-| **hybrid, RRF-fused (94-case set)** | **82%** (77/94) |
+| **hybrid, RRF-fused (94-case set)** | **84%** (79/94) |
 
-A 40-case set said 93%; the wider 94-case set says **82%** (84% session, 80% needle). The
-smaller number is the real one — the earlier figure was a sample artifact, and raising it to
-90% is the open engineering task tracked in `docs/acceptance.md`.
+A 40-case set said 93%; the wider 94-case set says **84%** (86% session, 82% needle). The
+smaller number is the real one — the earlier figure was a sample artifact. What moves it is
+measured in [`docs/retrieval-ablation.md`](docs/retrieval-ablation.md): chunk size, headers and
+keyword-query width are each worth 0–3 points, so the remaining gap to 90% is the embedder.
 
 The honest reading: keyword search gets you most of the way for free, vectors catch the
 paraphrase keyword misses, and fusion beats either alone. A system claiming a much higher raw

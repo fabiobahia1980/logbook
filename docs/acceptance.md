@@ -47,7 +47,7 @@ MemPalace conflated the two and shipped the first as proof of the second.
 | M6 incremental | ✅ | 34 msgs → 67 chunks in **6.0 s**, watermark advanced |
 | M7 fail open | ⚠️ partial | CLI has no sidecar dependency; the agent-tool fallback lives in `local-recall`, not here |
 | M8 provenance | ⚠️ partial | date + session on every hit; `source_path` not carried |
-| M9a hit@5 ≥90% | ❌ | **82%** hybrid on 94 cases (77/94): 84% session, 80% needle. The earlier 93% was a 40-case artifact |
+| M9a hit@5 ≥90% | ❌ | **84%** hybrid on 94 cases (79/94): 86% session, 82% needle. Ablation says the remaining gap is the embedder, not tuning |
 | M9b P@5 | ❌ | never measured |
 | M10 context assembly | ❌ | not implemented (consumer-layer concern) |
 | C1 end-to-end QA | ❌ | never measured; this is the number that decides whether it actually helps |
